@@ -520,6 +520,10 @@
         @media (hover: none) {
             .tab:hover, .card:hover, .btn-primary:hover, .add-toggle-btn:hover, .stat-card:hover, .rank-item:hover, .member-card:hover, .counter-card:hover, .photo-input-btn:hover, .photo-grid img:hover, .heatmap-day:hover, .header-logo:hover { transform: none; }
         }
+        .sug-panel { position: absolute; left: 0; right: 0; z-index: 400; background: #fff; border: 1px solid var(--hair-dark); border-radius: 11px; box-shadow: 0 8px 24px rgba(8,24,33,0.18); max-height: 240px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .sug-item { padding: 12px 14px; min-height: 44px; box-sizing: border-box; font-size: 16px; color: var(--ink); border-bottom: 1px solid var(--paper-2, #eef3f6); cursor: pointer; }
+        .sug-item:last-child { border-bottom: none; }
+        .sug-item:active { background: var(--sky, #e6f4fc); }
     </style>
 </head>
 <body>
@@ -564,7 +568,7 @@
                     <div class="form-title">活動記録を追加</div>
                     <div class="form-grid">
                         <div class="form-group"><label>日時 *</label><input id="f-date" type="date" required><div style="display:flex;gap:6px;margin-top:6px;"><button type="button" class="chip-btn" onclick="setQuickDate(0)">今日</button><button type="button" class="chip-btn" onclick="setQuickDate(1)">昨日</button><button type="button" class="chip-btn" onclick="setQuickDate(2)">一昨日</button></div></div>
-                        <div class="form-group"><label>場所 *</label><input id="f-place" type="text" list="dl-place" placeholder="例: 〇〇公園" required></div>
+                        <div class="form-group"><label>場所 *</label><input id="f-place" type="text" autocomplete="off" placeholder="例: 〇〇公園" required></div>
                     </div>
                     <div class="form-grid">
                         <div class="form-group full"><label>参加メンバー *</label><div style="margin:2px 0 8px;"><button type="button" class="chip-btn" onclick="applyLastMembers()">👥 前回と同じメンバーを選択</button></div><div id="member-checkboxes" class="checkbox-group"></div></div>
@@ -576,8 +580,8 @@
                         <div class="form-group full"><label>その他（メモ）</label><textarea id="f-memo" placeholder="特記事項があればここに記入"></textarea></div>
                     </div>
                     <div class="form-grid">
-                        <div class="form-group full"><label>可燃物の回収場所（行政報告用）</label><input id="f-combustible" type="text" list="dl-combustible" placeholder="例: 伊豆伊東高校スロープ手前"></div>
-                        <div class="form-group full"><label>土砂の回収場所（行政報告用）</label><input id="f-soil" type="text" list="dl-soil" placeholder="例: 〇〇交差点脇に土嚢袋で仮置き"></div>
+                        <div class="form-group full"><label>可燃物の回収場所（行政報告用）</label><input id="f-combustible" type="text" autocomplete="off" placeholder="例: 伊豆伊東高校スロープ手前"></div>
+                        <div class="form-group full"><label>土砂の回収場所（行政報告用）</label><input id="f-soil" type="text" autocomplete="off" placeholder="例: 〇〇交差点脇に土嚢袋で仮置き"></div>
                         <div class="form-group full"><label>回収量（行政報告用）</label><div style="display:flex;gap:10px;"><select id="f-bags-gara" style="flex:1;"></select><select id="f-bags-dono" style="flex:1;"></select></div></div>
                         <div class="form-group full"><label>作業範囲（行政報告用）</label><input id="f-area" type="text" placeholder="例: 〇〇交差点～△△バス停 約200m"></div>
                         <div class="form-group full"><label>支給材料の使用量（行政報告用）</label><input id="f-material" type="text" placeholder="例: マサファルト3袋半 使用"></div>
@@ -796,7 +800,7 @@
             <div class="form-title" style="margin-bottom: 20px;">記録を編集</div>
             <div class="form-grid">
                 <div class="form-group"><label>日付 *</label><input id="e-date" type="date" required></div>
-                <div class="form-group"><label>場所 *</label><input id="e-place" type="text" list="dl-place" required></div>
+                <div class="form-group"><label>場所 *</label><input id="e-place" type="text" autocomplete="off" required></div>
             </div>
             <div class="form-grid">
                 <div class="form-group full"><label>参加メンバー *</label><div id="e-member-checkboxes" class="checkbox-group"></div></div>
@@ -808,8 +812,8 @@
                 <div class="form-group full"><label>その他（メモ）</label><textarea id="e-memo"></textarea></div>
             </div>
             <div class="form-grid">
-                <div class="form-group full"><label>可燃物の回収場所（行政報告用）</label><input id="e-combustible" type="text" list="dl-combustible" placeholder="例: 伊豆伊東高校スロープ手前"></div>
-                <div class="form-group full"><label>土砂の回収場所（行政報告用）</label><input id="e-soil" type="text" list="dl-soil" placeholder="例: 〇〇交差点脇に土嚢袋で仮置き"></div>
+                <div class="form-group full"><label>可燃物の回収場所（行政報告用）</label><input id="e-combustible" type="text" autocomplete="off" placeholder="例: 伊豆伊東高校スロープ手前"></div>
+                <div class="form-group full"><label>土砂の回収場所（行政報告用）</label><input id="e-soil" type="text" autocomplete="off" placeholder="例: 〇〇交差点脇に土嚢袋で仮置き"></div>
                 <div class="form-group full"><label>回収量（行政報告用）</label><div style="display:flex;gap:10px;"><select id="e-bags-gara" style="flex:1;"></select><select id="e-bags-dono" style="flex:1;"></select></div></div>
                 <div class="form-group full"><label>作業範囲（行政報告用）</label><input id="e-area" type="text" placeholder="例: 〇〇交差点～△△バス停 約200m"></div>
                 <div class="form-group full"><label>支給材料の使用量（行政報告用）</label><input id="e-material" type="text" placeholder="例: マサファルト3袋半 使用"></div>
@@ -1686,6 +1690,7 @@
             populateSupportItemPresets();
             onSupportTypeChange();
             populateBagSelects();
+            initSuggests();
             // ヘッダーの同期表示をタップで手動更新できるように
             ['sync-dot', 'sync-label'].forEach(function(id) {
                 var el = document.getElementById(id);
@@ -2715,23 +2720,65 @@
         // ==========================================
         // RENDER RECORDS
         // ==========================================
-        // 回収場所の入力履歴をプルダウン候補(datalist)に反映する
-        function updateReportFieldSuggestions() {
-            [['dl-place', 'place'], ['dl-combustible', 'combustible'], ['dl-soil', 'soil']].forEach(function(pair) {
-                var dl = document.getElementById(pair[0]);
-                if (!dl) { dl = document.createElement('datalist'); dl.id = pair[0]; document.body.appendChild(dl); }
-                var seen = [];
-                state.records.forEach(function(r) {
-                    var v = (r[pair[1]] || '').trim();
-                    if (v && seen.indexOf(v) === -1) seen.push(v);
-                });
-                dl.innerHTML = seen.map(function(v) { return '<option value="' + v.replace(/"/g, '&quot;') + '"></option>'; }).join('');
+        // ==========================================
+        // 場所・回収場所の候補リスト（自前）
+        //  ブラウザ標準の候補(datalist)はiPhoneでは空欄をタップしても出ず、
+        //  画面の作り直しのたびに閉じていたため、自前の一覧に置き換えた。
+        //  候補は開くたびに記録から作る（画面の作り直しの影響を受けない）
+        // ==========================================
+        function getSuggestions(key) {
+            var seen = {}, out = [];
+            state.records.forEach(function(r) { // state.recordsは新しい順
+                var v = String(r[key] || '').trim();
+                if (!v) return;
+                var k = v.replace(/s/g, '');  // 空白違い(「エディオン前 県道」と「エディオン前県道」)は1つに
+                if (seen[k]) return;
+                seen[k] = 1; out.push(v);
             });
+            return out;
+        }
+        function sugEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+        function attachSuggest(id, key) {
+            var inp = document.getElementById(id);
+            if (!inp || inp._sug) return;
+            inp._sug = true;
+            var host = inp.parentNode;
+            host.style.position = 'relative';
+            var panel = document.createElement('div');
+            panel.className = 'sug-panel';
+            panel.hidden = true;
+            host.appendChild(panel);
+            function render() {
+                var q = inp.value.replace(/s/g, '');
+                var list = getSuggestions(key).filter(function(v) { return !q || v.replace(/s/g, '').indexOf(q) !== -1; });
+                if (!list.length || (list.length === 1 && list[0] === inp.value)) { panel.hidden = true; return; }
+                panel.innerHTML = list.map(function(v) { return '<div class="sug-item" data-v="' + sugEsc(v) + '">' + sugEsc(v) + '</div>'; }).join('');
+                panel.style.top = (inp.offsetTop + inp.offsetHeight + 2) + 'px';
+                panel.hidden = false;
+            }
+            inp.addEventListener('focus', render);
+            inp.addEventListener('input', render);
+            inp.addEventListener('blur', function() { setTimeout(function() { panel.hidden = true; }, 200); });
+            // 押した瞬間に入力欄のフォーカスが外れて一覧が消えないように（PC・Android）
+            panel.addEventListener('mousedown', function(e) { e.preventDefault(); });
+            // 選ぶのは click（指で一覧をスクロールしたときに誤って選ばないため）
+            panel.addEventListener('click', function(e) {
+                var it = e.target.closest('.sug-item');
+                if (!it) return;
+                inp.value = it.getAttribute('data-v');
+                panel.hidden = true;
+                inp.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+            // iPhoneは欄の外を押してもフォーカスが外れないことがあるので、外を押したら閉じる
+            document.addEventListener('pointerdown', function(e) { if (!host.contains(e.target)) panel.hidden = true; });
+        }
+        function initSuggests() {
+            [['f-place', 'place'], ['e-place', 'place'], ['f-combustible', 'combustible'], ['e-combustible', 'combustible'], ['f-soil', 'soil'], ['e-soil', 'soil']]
+                .forEach(function(p) { attachSuggest(p[0], p[1]); });
         }
 
         function renderRecords() {
             renderTopCounters();
-            updateReportFieldSuggestions();
             var list = document.getElementById('records-list');
             if (state.records.length === 0) {
                 list.innerHTML = '<div class="empty"><div class="empty-icon">🧹</div><div class="empty-text">まだ記録がありません<br>「記録を追加」から活動を記録しましょう！</div></div>';
