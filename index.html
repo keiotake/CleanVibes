@@ -778,9 +778,10 @@
             <div style="font-size:.85rem;color:var(--gray-500);margin-bottom:4px;">報告先（メールの宛名と宛先アドレスに入ります）</div>
             <div id="rp-recipients" style="border:1.5px solid var(--gray-200);border-radius:10px;padding:8px 10px;margin-bottom:12px;"></div>
             <div class="form-group full" style="margin-bottom:12px;"><label>来週の予定（任意・メール文に入ります）</label><input id="rp-next" type="text" placeholder="例: さくらの里周辺の活動"></div>
-            <div class="form-actions" style="margin-bottom:12px;">
+            <div class="form-actions" style="margin-bottom:12px;flex-wrap:wrap;gap:8px;">
                 <button class="btn btn-primary" onclick="buildReportMailText()">✉️ メール文を作成</button>
                 <button class="btn btn-primary" id="rp-pptx-btn" onclick="generateReportPptx()">📊 パワポを作成</button>
+                <button class="btn btn-primary" id="rp-pdf-btn" onclick="generateReportPdf()">📄 PDFを作成</button>
                 <button class="btn btn-secondary" onclick="closeReportModal()">閉じる</button>
             </div>
             <div id="rp-out" style="display:none;">
@@ -2214,13 +2215,142 @@
             return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w: w, h: h };
         }
 
-        async function generateReportPptx(testMode) {
+        // ==========================================
+        // PDF版: パワポと同じ命令(addSlide/addShape/addText/addImage/addTable)を受け取り、
+        //  同じ座標(インチ)でHTMLのページに描いてから画像にしてPDFに貼る。
+        //  レイアウトの指示はパワポと1つを共用するので、直すときも1か所で両方に効く。
+        //  日本語はPDFの文字機能では化けるため、ページごと画像にしている（文字の選択はできない）
+        // ==========================================
+        var PDF_PX = 100; // 1インチ = 100px で組み、書き出し時に2倍で撮る
+        function pdfPt(pt) { return (pt || 12) * PDF_PX / 72; }
+        function pdfColor(c) { return c ? '#' + c : 'transparent'; }
+        function DomDeck() { this.slides = []; }
+        DomDeck.prototype.defineLayout = function() {};
+        DomDeck.prototype.addSlide = function() {
+            var s = { items: [], slideNumber: null };
+            s.addShape = function(type, o) { s.items.push({ k: 'shape', type: type, o: o }); };
+            s.addText = function(text, o) { s.items.push({ k: 'text', text: text, o: o || {} }); };
+            s.addImage = function(o) { s.items.push({ k: 'image', o: o }); };
+            s.addTable = function(rows, o) { s.items.push({ k: 'table', rows: rows, o: o }); };
+            this.slides.push(s);
+            return s;
+        };
+        DomDeck.prototype.renderSlide = function(s, pageNo) {
+            var W = 10 * PDF_PX, H = 5.63 * PDF_PX;
+            var el = document.createElement('div');
+            el.style.cssText = 'width:' + W + 'px;height:' + H + 'px;position:relative;overflow:hidden;background:#fff;' +
+                "font-family:Meiryo,'Hiragino Kaku Gothic ProN','Hiragino Sans','Zen Kaku Gothic New',sans-serif;color:#222;";
+            var links = [];
+            function box(o) { return 'position:absolute;left:' + (o.x * PDF_PX) + 'px;top:' + (o.y * PDF_PX) + 'px;width:' + (o.w * PDF_PX) + 'px;height:' + (o.h * PDF_PX) + 'px;box-sizing:border-box;'; }
+            function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+            s.items.forEach(function(it) {
+                var o = it.o, d = document.createElement('div');
+                if (it.k === 'shape' && it.type === 'line') {
+                    d.style.cssText = 'position:absolute;left:' + (o.x * PDF_PX) + 'px;top:' + (o.y * PDF_PX) + 'px;width:' + (o.w * PDF_PX) + 'px;height:0;border-top:' + pdfPt((o.line || {}).width || 1) + 'px solid ' + pdfColor((o.line || {}).color) + ';';
+                } else if (it.k === 'shape') {
+                    d.style.cssText = box(o) + 'background:' + pdfColor((o.fill || {}).color) + ';' +
+                        (o.line ? 'border:' + pdfPt(o.line.width || 1) + 'px solid ' + pdfColor(o.line.color) + ';' : '');
+                } else if (it.k === 'text') {
+                    var va = o.valign === 'middle' ? 'center' : o.valign === 'bottom' ? 'flex-end' : 'flex-start';
+                    d.style.cssText = box(o) + 'display:flex;flex-direction:column;justify-content:' + va + ';padding:' + (0.05 * PDF_PX) + 'px ' + (0.1 * PDF_PX) + 'px;' +
+                        'font-size:' + pdfPt(o.fontSize) + 'px;line-height:1.3;font-weight:' + (o.bold ? 700 : 400) + ';color:' + pdfColor(o.color || '222222') + ';' +
+                        'text-align:' + (o.align || 'left') + ';white-space:pre-wrap;word-break:break-all;' + (o.underline ? 'text-decoration:underline;' : '');
+                    d.innerHTML = '<div>' + esc(it.text) + '</div>';
+                    if (o.hyperlink && o.hyperlink.url) links.push({ x: o.x, y: o.y, w: o.w, h: o.h, url: o.hyperlink.url });
+                } else if (it.k === 'image') {
+                    d = document.createElement('img');
+                    d.src = o.data;
+                    d.style.cssText = box(o) + 'display:block;';
+                } else if (it.k === 'table') {
+                    var colW = o.colW || [o.w];
+                    var html = '<table style="border-collapse:collapse;table-layout:fixed;width:' + (o.w * PDF_PX) + 'px;"><colgroup>' +
+                        colW.map(function(cw) { return '<col style="width:' + (cw * PDF_PX) + 'px">'; }).join('') + '</colgroup>';
+                    var bd = (o.border || {});
+                    it.rows.forEach(function(row) {
+                        html += '<tr>';
+                        row.forEach(function(cell) {
+                            var co = cell.options || {};
+                            html += '<td style="height:' + ((o.rowH || 0.4) * PDF_PX) + 'px;padding:' + ((o.margin || 0.06) * PDF_PX) + 'px ' + ((o.margin || 0.06) * PDF_PX + 4) + 'px;' +
+                                'border:' + pdfPt(bd.pt || 1) + 'px solid ' + pdfColor(bd.color || 'BFCBD9') + ';' +
+                                'background:' + (co.fill ? pdfColor(co.fill.color) : '#fff') + ';color:' + pdfColor(co.color || '222222') + ';' +
+                                'font-size:' + pdfPt(co.fontSize) + 'px;line-height:1.3;font-weight:' + (co.bold ? 700 : 400) + ';' +
+                                'text-align:' + (co.align || 'left') + ';vertical-align:' + (co.valign === 'middle' ? 'middle' : co.valign === 'bottom' ? 'bottom' : 'top') + ';' +
+                                'white-space:pre-wrap;word-break:break-all;">' + esc(cell.text) + '</td>';
+                        });
+                        html += '</tr>';
+                    });
+                    d.style.cssText = 'position:absolute;left:' + (o.x * PDF_PX) + 'px;top:' + (o.y * PDF_PX) + 'px;';
+                    d.innerHTML = html + '</table>';
+                }
+                el.appendChild(d);
+            });
+            if (s.slideNumber) {
+                var n = document.createElement('div');
+                n.style.cssText = 'position:absolute;left:' + (s.slideNumber.x * PDF_PX) + 'px;top:' + (s.slideNumber.y * PDF_PX) + 'px;width:' + (0.5 * PDF_PX) + 'px;font-size:' + pdfPt(s.slideNumber.fontSize) + 'px;color:' + pdfColor(s.slideNumber.color) + ';';
+                n.textContent = String(pageNo);
+                el.appendChild(n);
+            }
+            return { el: el, links: links };
+        };
+        // 全ページを画像にしてPDFを作る。testMode なら保存せずにPDFの大きさ(文字数)とページ数を返す
+        DomDeck.prototype.toPdf = async function(fname, testMode, onProgress) {
+            var jsPDF = window.jspdf.jsPDF;
+            var pdf = new jsPDF({ orientation: 'landscape', unit: 'in', format: [10, 5.63] });
+            if (pdf.internal.pageSize.getWidth() < pdf.internal.pageSize.getHeight()) pdf = new jsPDF({ orientation: 'landscape', unit: 'in', format: [5.63, 10] });
+            var holder = document.createElement('div');
+            holder.style.cssText = 'position:fixed;left:0;top:0;z-index:-9999;overflow:hidden;width:' + (10 * PDF_PX) + 'px;height:' + (5.63 * PDF_PX) + 'px;';
+            document.body.appendChild(holder);
+            try {
+                if (document.fonts && document.fonts.ready) await document.fonts.ready;
+                for (var i = 0; i < this.slides.length; i++) {
+                    if (onProgress) onProgress(i + 1, this.slides.length);
+                    var r = this.renderSlide(this.slides[i], i + 1);
+                    holder.innerHTML = '';
+                    holder.appendChild(r.el);
+                    // 写真の読み込みを待つ（data URLなのですぐ終わる）
+                    await Promise.all([].slice.call(r.el.querySelectorAll('img')).map(function(im) {
+                        return im.complete ? null : new Promise(function(res) { im.onload = im.onerror = res; });
+                    }));
+                    var cv = await html2canvas(r.el, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+                    if (i > 0) pdf.addPage();
+                    pdf.addImage(cv.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, 10, 5.63);
+                    r.links.forEach(function(l) { pdf.link(l.x, l.y, l.w, l.h, { url: l.url }); });
+                    if (testMode && i === 0) this._testCanvas = cv;
+                }
+            } finally {
+                if (holder.parentNode) holder.parentNode.removeChild(holder);
+            }
+            if (testMode) return { length: pdf.output('datauristring').length, pages: pdf.getNumberOfPages(), pageW: pdf.internal.pageSize.getWidth() };
+            pdf.save(fname);
+        };
+        var _pdfLibsLoading = null;
+        function loadPdfLibs() {
+            if (window.html2canvas && window.jspdf) return Promise.resolve();
+            if (_pdfLibsLoading) return _pdfLibsLoading;
+            function load(src) {
+                return new Promise(function(res, rej) {
+                    var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s);
+                });
+            }
+            _pdfLibsLoading = Promise.all([
+                window.html2canvas ? null : load('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'),
+                window.jspdf ? null : load('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js')
+            ]).catch(function(e) { _pdfLibsLoading = null; throw e; });
+            return _pdfLibsLoading;
+        }
+
+        function generateReportPptx(testMode) { return generateReportFile('pptx', testMode); }
+        function generateReportPdf(testMode) { return generateReportFile('pdf', testMode); }
+        async function generateReportFile(format, testMode) {
+            var isPdf = (format === 'pdf');
+            var label = isPdf ? 'PDF' : 'パワポ';
+            var btnLabel = isPdf ? '📄 PDFを作成' : '📊 パワポを作成';
             var recs = getSelectedReportRecords();
             if (recs.length === 0) return;
-            var btn = document.getElementById('rp-pptx-btn');
+            var btn = document.getElementById(isPdf ? 'rp-pdf-btn' : 'rp-pptx-btn');
             btn.disabled = true; btn.textContent = '作成中...';
             try {
-                await loadPptxLib();
+                if (isPdf) await loadPdfLibs(); else await loadPptxLib();
                 // 写真を先に全部dataURL化（lh3形式への変換で確実に取得できる）
                 var urls = [];
                 recs.forEach(function(r) {
@@ -2249,7 +2379,7 @@
 
                 // 動画つきの記録があればQRコード生成ライブラリも用意（失敗してもリンクだけで続行）
                 try { if (recs.some(function(rq) { return rq.video; })) await loadQrLib(); } catch (eQrLib) {}
-                var pptx = new PptxGenJS();
+                var pptx = isPdf ? new DomDeck() : new PptxGenJS();
                 pptx.defineLayout({ name: 'W169', width: 10, height: 5.63 });
                 pptx.layout = 'W169';
                 var d0 = new Date();
@@ -2395,17 +2525,20 @@
                     });
                 }
 
-                var fname = 'CleanVibes活動報告_' + d0.getFullYear() + String(d0.getMonth() + 1).padStart(2, '0') + String(d0.getDate()).padStart(2, '0') + '.pptx';
+                var fname = 'CleanVibes活動報告_' + d0.getFullYear() + String(d0.getMonth() + 1).padStart(2, '0') + String(d0.getDate()).padStart(2, '0') + (isPdf ? '.pdf' : '.pptx');
                 var result;
-                if (testMode) { result = (await pptx.write('base64')).length; }
+                if (isPdf) {
+                    result = await pptx.toPdf(fname, testMode, function(k, n) { btn.textContent = 'PDF生成中 ' + k + '/' + n + '枚'; });
+                    if (testMode) window._lastPdfDeck = pptx;
+                } else if (testMode) { result = (await pptx.write('base64')).length; }
                 else { await pptx.writeFile({ fileName: fname }); }
                 var missing = urls.filter(function(u) { return !imgData.get(u); }).length;
-                showToast(missing > 0 ? 'パワポを作成しました（写真' + missing + '枚は取得できず）' : 'パワポを作成しました');
-                btn.disabled = false; btn.textContent = '📊 パワポを作成';
+                showToast(missing > 0 ? label + 'を作成しました（写真' + missing + '枚は取得できず）' : label + 'を作成しました');
+                btn.disabled = false; btn.textContent = btnLabel;
                 return result;
             } catch (err) {
-                showToast('パワポの作成に失敗しました');
-                btn.disabled = false; btn.textContent = '📊 パワポを作成';
+                showToast(label + 'の作成に失敗しました');
+                btn.disabled = false; btn.textContent = btnLabel;
             }
         }
 
