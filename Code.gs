@@ -3,7 +3,8 @@ function doGet(e) {
     // 動画機能が使えるGASかどうかの確認（フロントはこれが返るまで動画UIを出さない）
     if (e.parameter.video_support) {
       var vcb = e.parameter.callback || 'cb';
-      return ContentService.createTextOutput(vcb + '({"videoSupport":true})')
+      // YouTubeサービスを追加していない間は false を返し、動画の欄を出さない
+      return ContentService.createTextOutput(vcb + '({"videoSupport":' + (typeof YouTube !== 'undefined') + '})')
         .setMimeType(ContentService.MimeType.JAVASCRIPT);
     }
 
@@ -18,9 +19,7 @@ function doGet(e) {
     }
 
     // 通常のデータ取得
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Clean Vibes');
-    var data = sheet.getRange('A1').getValue();
-    var json = data || '{"records":[],"members":[]}';
+    var json = readData_() || '{"records":[],"members":[]}';
     var callback = e.parameter.callback;
     if (callback) {
       return ContentService.createTextOutput(callback + '(' + json + ')')
@@ -29,7 +28,8 @@ function doGet(e) {
     return ContentService.createTextOutput(json)
       .setMimeType(ContentService.MimeType.JSON);
   } catch(err) {
-    var fallback = '{"records":[],"members":[]}';
+    // 空の記録を返すとアプリが「0件」と信じて上書きする恐れがあるため、エラーとして返す
+    var fallback = '{"error":true}';
     if (e.parameter && e.parameter.callback) {
       return ContentService.createTextOutput(e.parameter.callback + '(' + fallback + ')')
         .setMimeType(ContentService.MimeType.JAVASCRIPT);
@@ -124,9 +124,7 @@ function doPost(e) {
     }
 
     // 通常のデータ保存
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Clean Vibes');
-    var body = e.parameter.data || e.postData.contents;
-    sheet.getRange('A1').setValue(body);
+    writeData_(e.parameter.data || e.postData.contents);
     return ContentService.createTextOutput('ok')
       .setMimeType(ContentService.MimeType.TEXT);
   } catch(err) {
@@ -283,10 +281,7 @@ function handleReportDraft(e) {
 // ==========================================
 function dailyBackup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName('Clean Vibes');
-  if (!sheet) return;
-
-  var data = sheet.getRange('A1').getValue();
+  var data = readData_();
   if (!data) return;
 
   var backupSheet = ss.getSheetByName('Backups');
@@ -297,7 +292,7 @@ function dailyBackup() {
   }
 
   var now = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss');
-  backupSheet.appendRow([now, data]);
+  backupSheet.appendRow([now].concat(splitData_(data)));
 
   // 30世代まで保持（古いものを削除）
   var lastRow = backupSheet.getLastRow();
@@ -321,4 +316,68 @@ function setupDailyBackup() {
     .atHour(3)
     .everyDays(1)
     .create();
+}
+
+// ==========================================
+// 記録の保存場所
+//  1つのセルには5万文字までしか入らないため、「データ保存」シートの1行目に分けて入れる。
+//  A1=全体の文字数、B1から右=データ。まだ無い間は従来の「Clean Vibes」A1を読む。
+//  従来のA1は切り替え時点の控えとして残し、書き換えない。
+// ==========================================
+var DATA_SHEET = 'データ保存';
+var DATA_CHUNK = 40000;
+var DATA_COLS = 25; // 最大100万文字
+
+// 先頭の「~」は、数式や数値として解釈されるのを防ぐ印
+function splitData_(text) {
+  var out = [];
+  for (var i = 0; i < text.length;) {
+    var end = Math.min(i + DATA_CHUNK, text.length);
+    var c = text.charCodeAt(end - 1);
+    if (end < text.length && c >= 0xD800 && c <= 0xDBFF) end--; // 絵文字の途中で切らない
+    out.push('~' + text.substring(i, end));
+    i = end;
+  }
+  return out;
+}
+
+function readData_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(DATA_SHEET);
+  if (sheet) {
+    var row = sheet.getRange(1, 1, 1, DATA_COLS + 1).getValues()[0];
+    if (row[0] !== '') {
+      var text = row.slice(1).map(function(v) { return String(v).substring(1); }).join('');
+      if (text.length !== Number(row[0])) throw new Error('保存データの長さが合いません');
+      return text;
+    }
+  }
+  return ss.getSheetByName('Clean Vibes').getRange('A1').getValue();
+}
+
+function writeData_(body) {
+  var d = JSON.parse(body); // 壊れたデータや別の用途の送信で上書きしない
+  if (!d || !Array.isArray(d.records) || !Array.isArray(d.members)) throw new Error('記録データではありません');
+  var parts = splitData_(body);
+  if (parts.length > DATA_COLS) throw new Error('データが大きすぎます');
+  var row = [body.length].concat(parts);
+  while (row.length < DATA_COLS + 1) row.push('');
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName(DATA_SHEET) || ss.insertSheet(DATA_SHEET);
+    if (sheet.getMaxColumns() < row.length) sheet.insertColumnsAfter(sheet.getMaxColumns(), row.length - sheet.getMaxColumns());
+    sheet.getRange(1, 1, 1, row.length).setValues([row]);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 公開の前にエディタで1回実行する。読むだけで、記録は変わらない
+function checkStorage() {
+  var d = JSON.parse(readData_());
+  Logger.log('OK 記録' + d.records.length + '件・メンバー' + d.members.length + '人・支援' + (d.supports || []).length + '件');
 }
