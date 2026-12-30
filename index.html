@@ -662,7 +662,7 @@
                 <div class="stat-card"><div class="stat-num" id="st-year">0</div><div class="stat-label">今年の活動回数</div></div>
                 <div class="stat-card"><div class="stat-num" id="st-members">0</div><div class="stat-label">登録メンバー数</div></div>
                 <div class="stat-card"><div class="stat-num" id="st-participants">0</div><div class="stat-label">今年の延べ参加人数</div></div>
-                <div class="stat-card" style="grid-column:1/-1;"><div class="stat-num" id="st-labor">¥0</div><div class="stat-label">ボランティア人件費換算（1回90分×時給1,200円）</div></div>
+                <div class="stat-card" style="grid-column:1/-1;"><div class="stat-num" id="st-labor">¥0</div><div class="stat-label">ボランティア人件費換算（1回100分×時給1,200円）</div></div>
             </div>
             <div id="stats-labor-total-area"></div>
             <div id="stats-support-area"></div>
@@ -920,7 +920,7 @@
         const GUEST_PARTICIPANTS_2026 = 10; // 飛び入り・一般参加者の概算
 
         // ボランティア人件費換算の前提
-        const AVG_ACTIVITY_MINUTES  = 90;   // 1回あたり平均活動時間（分）
+        const AVG_ACTIVITY_MINUTES  = 100;   // 1回あたり平均活動時間（分）
         const VOLUNTEER_HOURLY_WAGE = 1200; // ボランティア1人あたり時給（円）
 
         // アプリ導入前（通算オフセット409回分）の延べ参加人数の概算
@@ -1026,8 +1026,11 @@
                                 }
                             } catch (eRestore) {}
                             cacheStateLocal();
+                            setSyncStatus('ok');
+                        } else { // GASが読み込みエラーを返した（_cloudLoadedは立てない＝保存は保留される）
+                            setSyncStatus('error');
+                            showToast('データの読み込みに失敗しました（30秒ごとに自動で再試行します）');
                         }
-                        setSyncStatus('ok');
                     } catch(e) { setSyncStatus('error'); }
                     if (script.parentNode) document.head.removeChild(script);
                     delete window[callbackName];
